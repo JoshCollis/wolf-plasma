@@ -14,7 +14,8 @@ concurrency:
 jobs:
   image:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Cold builds also compile Fedora's patched KWin RPM set.
+    timeout-minutes: 120
     outputs:
       tags: ${{ steps.meta.outputs.tags }}
     steps:

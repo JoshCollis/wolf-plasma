@@ -35,6 +35,10 @@ KDE, GTK, Papirus, Kvantum, Flatpak and other Fedora packages retain their own
 licences under `/usr/share/licenses` and `/usr/share/doc`. The package list is
 `/usr/share/wolf-plasma/packages.txt`.
 
+The image rebuilds Fedora 45's KWin 6.8.3 RPM set with a nested pointer capture
+patch. The pinned Fedora source RPM, local patch and RPM build script are
+available at `/usr/share/doc/wolf-plasma/kwin/`.
+
 The distribution Xwayland RPM and X11 client libraries remain where required by
 Fedora's KWin/Plasma/toolkit dependencies. The native session never launches that
 server. No private Xwayland binary, patch or source distribution is included.

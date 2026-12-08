@@ -44,6 +44,8 @@ docker run --rm --network none --memory 3g --cpus 3 "${device_args[@]}" -v "$roo
     'exec bash /tests/with-udmabuf.sh python3 /tests/native-production-path.py'
 docker run --rm --network none --memory 1g --cpus 1 "${device_args[@]}" -v "$root/tests:/tests:ro" "$image" \
     'exec bash /tests/with-udmabuf.sh dbus-run-session -- bash /tests/virtual-render-gate.sh'
+docker run --rm --network none --memory 3g --cpus 3 --shm-size 1g "${device_args[@]}" -v "$root/tests:/tests:ro" "$image" \
+    'exec bash /tests/with-udmabuf.sh bash /tests/kwin-capture-native.sh /usr/bin/kwin_wayland'
 # Recreate with the same disposable home: verify state across container lifetime.
 volume=$(docker volume create)
 # Exercise the actual native nesting launcher at the formerly failing rate.

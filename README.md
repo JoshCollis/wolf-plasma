@@ -72,6 +72,11 @@ Parent loss, socket replacement or changed negotiation fails the session closed.
 
 ## Wolf configuration
 
+Nested pointer capture is built into Wolf Plasma; see
+[the KWin build and regression notes](docs/kwin-pointer-capture.md).
+[Host Epic gamepad forwarding](docs/per-lobby-epic-gamepad.md) is a separate
+architecture candidate.
+
 Use [examples/wolf-plasma.toml](examples/wolf-plasma.toml) as the application
 configuration. Set the image name and an independent persistent home directory.
 For profile-based configurations, place the application under `profiles.apps`.
