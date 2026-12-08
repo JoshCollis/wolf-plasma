@@ -1,0 +1,360 @@
+diff --git a/src/backends/wayland/wayland_backend.cpp b/src/backends/wayland/wayland_backend.cpp
+index f43f03d..8114505 100644
+--- a/src/backends/wayland/wayland_backend.cpp
++++ b/src/backends/wayland/wayland_backend.cpp
+@@ -13,6 +13,8 @@
+ #include "core/gpumanager.h"
+ #include "core/renderdevice.h"
+ #include "input.h"
++#include "main.h"
++#include "pointer_input.h"
+ #include "wayland-client/linuxdmabuf.h"
+ #include "wayland_display.h"
+ #include "wayland_egl_backend.h"
+@@ -56,7 +58,11 @@ WaylandInputDevice::WaylandInputDevice(KWayland::Client::Keyboard *keyboard, Way
+     : m_seat(seat)
+     , m_keyboard(keyboard)
+ {
++    connect(keyboard, &Keyboard::entered, this, [this]() {
++        m_seat->backend()->setKeyboardFocus(true);
++    });
+     connect(keyboard, &Keyboard::left, this, [this](quint32 time) {
++        m_seat->backend()->setKeyboardFocus(false);
+         for (quint32 key : std::as_const(m_pressedKeys)) {
+             Q_EMIT keyChanged(key, KeyboardKeyState::Released, std::chrono::milliseconds(time), this);
+         }
+@@ -91,8 +97,10 @@ WaylandInputDevice::WaylandInputDevice(KWayland::Client::Pointer *pointer, Wayla
+         WaylandOutput *output = m_seat->backend()->findOutput(m_pointer->enteredSurface());
+         Q_ASSERT(output);
+         output->cursor()->setPointer(m_pointer.get());
++        m_seat->backend()->setPointerFocus(output);
+     });
+     connect(pointer, &Pointer::left, this, [this]() {
++        m_seat->backend()->setPointerFocus(nullptr);
+         // wl_pointer.leave carries the wl_surface, but KWayland::Client::Pointer::left does not.
+         const auto outputs = m_seat->backend()->outputs();
+         for (BackendOutput *output : outputs) {
+@@ -297,6 +305,11 @@ WaylandInputBackend::WaylandInputBackend(WaylandBackend *backend, QObject *paren
+ 
+ void WaylandInputBackend::initialize()
+ {
++    connect(kwinApp(), &Application::workspaceCreated, this, [this]() {
++        connect(input()->pointer(), &PointerInputRedirection::constrainedChanged,
++                m_backend, &WaylandBackend::setChildPointerConstrained);
++    });
++
+     WaylandSeat *seat = m_backend->seat();
+     if (seat->relativePointerDevice()) {
+         Q_EMIT deviceAdded(seat->relativePointerDevice());
+@@ -370,6 +383,10 @@ void WaylandSeat::createPointerDevice()
+ void WaylandSeat::destroyPointerDevice()
+ {
+     if (m_pointerDevice) {
++        m_backend->setPointerFocus(nullptr);
++        for (auto *output : m_backend->waylandOutputs()) {
++            output->cursor()->setPointer(nullptr);
++        }
+         Q_EMIT deviceRemoved(m_pointerDevice.get());
+         destroyRelativePointer();
+         m_pointerDevice.reset();
+@@ -402,6 +419,7 @@ void WaylandSeat::createKeyboardDevice()
+ void WaylandSeat::destroyKeyboardDevice()
+ {
+     if (m_keyboardDevice) {
++        m_backend->setKeyboardFocus(false);
+         Q_EMIT deviceRemoved(m_keyboardDevice.get());
+         m_keyboardDevice.reset();
+     }
+@@ -429,6 +447,7 @@ WaylandBackend::WaylandBackend(const WaylandBackendOptions &options, QObject *pa
+ 
+ WaylandBackend::~WaylandBackend()
+ {
++    setPointerFocus(nullptr);
+     destroyOutputs();
+ 
+     m_buffers.clear();
+@@ -511,6 +530,9 @@ WaylandOutput *WaylandBackend::createOutput(const QString &name, const QSize &si
+ 
+ void WaylandBackend::removeOutput(WaylandOutput *output)
+ {
++    if (m_pointerFocus == output) {
++        setPointerFocus(nullptr);
++    }
+     m_outputs.removeOne(output);
+     Q_EMIT outputRemoved(output);
+     Q_EMIT outputsQueried();
+@@ -585,24 +607,75 @@ bool WaylandBackend::supportsPointerLock()
+ 
+ void WaylandBackend::togglePointerLock()
+ {
+-    if (!supportsPointerLock()) {
++    if (!supportsPointerLock() || !m_seat || !m_seat->pointerDevice() || m_outputs.isEmpty()) {
+         return;
+     }
+-    if (!m_seat) {
+-        return;
++
++    if (m_pointerLockOutput || m_manualPointerLock) {
++        m_manualPointerLock = false;
++        // Keep Right Control an escape even while the child still holds its constraint.
++        m_autoPointerLockSuppressed = m_childPointerConstrained;
++    } else {
++        m_manualPointerLock = true;
+     }
+-    auto pointer = m_seat->pointerDevice()->nativePointer();
+-    if (!pointer) {
++    updatePointerLock();
++}
++
++void WaylandBackend::setPointerFocus(WaylandOutput *output)
++{
++    if (m_pointerFocus == output) {
+         return;
+     }
+-    if (m_outputs.isEmpty()) {
++    if (m_pointerFocus) {
++        m_manualPointerLock = false;
++    }
++    m_pointerFocus = output;
++    updatePointerLock();
++}
++
++void WaylandBackend::setChildPointerConstrained(bool constrained)
++{
++    m_childPointerConstrained = constrained;
++    m_autoPointerLockSuppressed = false;
++    updatePointerLock();
++}
++
++void WaylandBackend::setKeyboardFocus(bool focused)
++{
++    if (m_keyboardFocused == focused) {
+         return;
+     }
++    m_keyboardFocused = focused;
++    if (!focused) {
++        m_manualPointerLock = false;
++    }
++    updatePointerLock();
++}
+ 
+-    for (auto output : std::as_const(m_outputs)) {
+-        output->lockPointer(m_seat->pointerDevice()->nativePointer(), !m_pointerLockRequested);
++void WaylandBackend::outerPointerUnlocked(WaylandOutput *output)
++{
++    if (m_pointerLockOutput == output) {
++        m_pointerLockOutput = nullptr;
++        m_manualPointerLock = false;
++        // The parent ended this one-shot lock. Don't immediately request it again.
++    }
++}
++
++void WaylandBackend::updatePointerLock()
++{
++    const bool automatic = m_childPointerConstrained && !m_autoPointerLockSuppressed;
++    const bool haveFocus = m_pointerFocus && (m_keyboardFocused || !m_seat->keyboardDevice());
++    WaylandOutput *target = haveFocus && (m_manualPointerLock || automatic) && supportsPointerLock() ? m_pointerFocus : nullptr;
++    if (m_pointerLockOutput == target) {
++        return;
++    }
++    if (m_pointerLockOutput) {
++        m_pointerLockOutput->unlockPointer();
++        m_pointerLockOutput = nullptr;
++    }
++    if (target && target->lockPointer(m_seat->pointerDevice()->nativePointer(), m_manualPointerLock)) {
++        m_pointerLockOutput = target;
+     }
+-    m_pointerLockRequested = !m_pointerLockRequested;
+ }
+ 
+ QList<CompositingType> WaylandBackend::supportedCompositors() const
+diff --git a/src/backends/wayland/wayland_backend.h b/src/backends/wayland/wayland_backend.h
+index 9e9c4e7..8953c15 100644
+--- a/src/backends/wayland/wayland_backend.h
++++ b/src/backends/wayland/wayland_backend.h
+@@ -229,6 +229,10 @@ public:
+ 
+     bool supportsPointerLock();
+     void togglePointerLock();
++    void setPointerFocus(WaylandOutput *output);
++    void setKeyboardFocus(bool focused);
++    void setChildPointerConstrained(bool constrained);
++    void outerPointerUnlocked(WaylandOutput *output);
+ 
+     QList<CompositingType> supportedCompositors() const override;
+ 
+@@ -257,6 +261,7 @@ Q_SIGNALS:
+     void pointerLockChanged(bool locked);
+ 
+ private:
++    void updatePointerLock();
+     void createOutputs();
+     void destroyOutputs();
+     WaylandOutput *createOutput(const QString &name, const QSize &size, qreal scale, bool fullscreen, BackendOutput::Capabilities capabilities);
+@@ -267,7 +272,12 @@ private:
+     std::unique_ptr<WaylandSeat> m_seat;
+     WaylandEglBackend *m_eglBackend = nullptr;
+     QList<WaylandOutput *> m_outputs;
+-    bool m_pointerLockRequested = false;
++    WaylandOutput *m_pointerFocus = nullptr;
++    WaylandOutput *m_pointerLockOutput = nullptr;
++    bool m_keyboardFocused = false;
++    bool m_manualPointerLock = false;
++    bool m_childPointerConstrained = false;
++    bool m_autoPointerLockSuppressed = false;
+     RenderDevice *m_renderDevice = nullptr;
+     std::map<GraphicsBuffer *, std::unique_ptr<WaylandBuffer>> m_buffers;
+ };
+diff --git a/src/backends/wayland/wayland_output.cpp b/src/backends/wayland/wayland_output.cpp
+index 1543058..771b28a 100644
+--- a/src/backends/wayland/wayland_output.cpp
++++ b/src/backends/wayland/wayland_output.cpp
+@@ -501,39 +501,38 @@ void WaylandOutput::updateWindowTitle()
+     m_xdgShellSurface->setTitle(title);
+ }
+ 
+-void WaylandOutput::lockPointer(Pointer *pointer, bool lock)
++void WaylandOutput::unlockPointer()
+ {
+-    if (!lock) {
+-        const bool surfaceWasLocked = m_pointerLock && m_hasPointerLock;
+-        m_pointerLock.reset();
++    m_pointerLock.reset();
++    if (m_hasPointerLock) {
+         m_hasPointerLock = false;
+-        if (surfaceWasLocked) {
+-            inhibitShortcuts(false);
+-            updateWindowTitle();
+-            Q_EMIT m_backend->pointerLockChanged(false);
+-        }
+-        return;
++        inhibitShortcuts(false);
++        updateWindowTitle();
++        Q_EMIT m_backend->pointerLockChanged(false);
+     }
++}
+ 
++bool WaylandOutput::lockPointer(Pointer *pointer, bool inhibitParentShortcuts)
++{
+     Q_ASSERT(!m_pointerLock);
+     m_pointerLock.reset(m_backend->display()->pointerConstraints()->lockPointer(surface(), pointer, nullptr, PointerConstraints::LifeTime::OneShot));
+     if (!m_pointerLock->isValid()) {
+         m_pointerLock.reset();
+-        return;
++        return false;
+     }
+-    connect(m_pointerLock.get(), &LockedPointer::locked, this, [this]() {
++    connect(m_pointerLock.get(), &LockedPointer::locked, this, [this, inhibitParentShortcuts]() {
+         m_hasPointerLock = true;
+-        inhibitShortcuts(true);
++        if (inhibitParentShortcuts) {
++            inhibitShortcuts(true);
++        }
+         updateWindowTitle();
+         Q_EMIT m_backend->pointerLockChanged(true);
+     });
+     connect(m_pointerLock.get(), &LockedPointer::unlocked, this, [this]() {
+-        m_pointerLock.reset();
+-        inhibitShortcuts(false);
+-        m_hasPointerLock = false;
+-        updateWindowTitle();
+-        Q_EMIT m_backend->pointerLockChanged(false);
++        unlockPointer();
++        m_backend->outerPointerUnlocked(this);
+     });
++    return true;
+ }
+ 
+ void WaylandOutput::inhibitShortcuts(bool inhibit)
+diff --git a/src/backends/wayland/wayland_output.h b/src/backends/wayland/wayland_output.h
+index dab061b..d82d173 100644
+--- a/src/backends/wayland/wayland_output.h
++++ b/src/backends/wayland/wayland_output.h
+@@ -97,7 +97,8 @@ public:
+     WaylandCursor *cursor() const;
+     WaylandBackend *backend() const;
+ 
+-    void lockPointer(KWayland::Client::Pointer *pointer, bool lock);
++    bool lockPointer(KWayland::Client::Pointer *pointer, bool inhibitParentShortcuts);
++    void unlockPointer();
+ 
+     std::expected<void, OutputError> testPresentation(const std::shared_ptr<OutputFrame> &frame) override;
+     std::expected<void, OutputError> present(const QList<OutputLayer *> &layersToUpdate, const std::shared_ptr<OutputFrame> &frame) override;
+diff --git a/src/pointer_input.cpp b/src/pointer_input.cpp
+index 954d8f5..c29b1a9 100644
+--- a/src/pointer_input.cpp
++++ b/src/pointer_input.cpp
+@@ -664,6 +664,7 @@ void PointerInputRedirection::focusUpdate(Window *focusOld, Window *focusNow)
+ 
+ void PointerInputRedirection::breakPointerConstraints(SurfaceInterface *surface)
+ {
++    const bool wasConstrained = isConstrained();
+     // cancel pointer constraints
+     if (surface) {
+         auto c = surface->confinedPointer();
+@@ -678,6 +679,9 @@ void PointerInputRedirection::breakPointerConstraints(SurfaceInterface *surface)
+     disconnectConfinedPointerRegionConnection();
+     m_confined = false;
+     m_locked = false;
++    if (wasConstrained) {
++        Q_EMIT constrainedChanged(false);
++    }
+ }
+ 
+ void PointerInputRedirection::disconnectConfinedPointerRegionConnection()
+@@ -708,6 +712,7 @@ void PointerInputRedirection::updatePointerConstraints()
+     if (!supportsWarping()) {
+         return;
+     }
++    const bool wasConstrained = isConstrained();
+     const bool canConstrain = m_enableConstraints
+         && focus()
+         && focus()->surface()
+@@ -724,6 +729,9 @@ void PointerInputRedirection::updatePointerConstraints()
+         }
+     }
+     if (!canConstrain) {
++        if (wasConstrained) {
++            Q_EMIT constrainedChanged(false);
++        }
+         return;
+     }
+ 
+@@ -749,14 +757,18 @@ void PointerInputRedirection::updatePointerConstraints()
+ 
+     const bool shouldLock = s->lockedPointerRegion()
+         && s->lockedPointerRegion()->contains(focus()->mapToLocal(m_pos));
++    const bool wasLocked = m_locked;
+     if (m_locked != shouldLock) {
+         m_locked = shouldLock;
+         s->setPointerLocked(m_locked);
+-        if (!shouldLock) {
+-            const auto hint = s->lockedPointerHint();
+-            if (hint && hint->x() >= 0 && hint->y() >= 0 && focus() && hint->x() < focus()->width() && hint->y() < focus()->height()) {
+-                processWarp(focus()->mapFromLocal(*hint), waylandServer()->seat()->timestamp());
+-            }
++    }
++    if (wasConstrained != isConstrained()) {
++        Q_EMIT constrainedChanged(isConstrained());
++    }
++    if (wasLocked && !shouldLock) {
++        const auto hint = s->lockedPointerHint();
++        if (hint && hint->x() >= 0 && hint->y() >= 0 && focus() && hint->x() < focus()->width() && hint->y() < focus()->height()) {
++            processWarp(focus()->mapFromLocal(*hint), waylandServer()->seat()->timestamp());
+         }
+     }
+ }
+diff --git a/src/pointer_input.h b/src/pointer_input.h
+index 105060f..4fe9e1f 100644
+--- a/src/pointer_input.h
++++ b/src/pointer_input.h
+@@ -153,6 +153,9 @@ public:
+      */
+     void processFrame(KWin::InputDevice *device = nullptr);
+ 
++Q_SIGNALS:
++    void constrainedChanged(bool constrained);
++
+ private:
+     enum class EdgeBarrierType {
+         NormalBarrier,

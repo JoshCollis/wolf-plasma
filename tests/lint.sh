@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-mapfile -t scripts < <(printf '%s\n' "$root"/tests/*.sh "$root"/overlay/opt/wolf-plasma/*.sh \
+mapfile -t scripts < <(printf '%s\n' "$root"/build/*.sh "$root"/tests/*.sh "$root"/overlay/opt/wolf-plasma/*.sh \
     "$root"/overlay/opt/gow/startup.sh "$root"/overlay/etc/cont-init.d/*.sh \
     "$root"/overlay/usr/local/bin/wolf-plasma-brave "$root"/overlay/usr/local/bin/wolf-plasma-refresh-apps \
     "$root"/overlay/usr/local/bin/kwin_wayland_wrapper)
