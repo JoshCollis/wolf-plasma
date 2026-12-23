@@ -5,12 +5,13 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # Match the distro's KWin package layout and private library/plug-in ABI.
 RUN source /etc/os-release && test "$ID:$VERSION_ID" = fedora:45 && \
     curl -fsSL --retry 3 --max-time 180 \
-      https://kojipkgs.fedoraproject.org/packages/kwin/6.8.3/1.fc45/src/kwin-6.8.3-1.fc45.src.rpm \
+      https://kojipkgs.fedoraproject.org/packages/kwin/6.8.4/3.fc45/src/kwin-6.8.4-3.fc45.src.rpm \
       -o /tmp/kwin.src.rpm && \
-    echo 'ac625685b5f6b5b1df1ef1371551a49760148cfe5065a4e9aca798b17438ffb3  /tmp/kwin.src.rpm' | sha256sum -c - && \
+    echo 'a7aa02e28d3cce710d0e31a83190f47af61eb223023d58949715bcd8fbebc905  /tmp/kwin.src.rpm' | sha256sum -c - && \
+    dnf upgrade -y --refresh --setopt=install_weak_deps=False && \
     dnf -y --setopt=install_weak_deps=False install 'dnf5-command(builddep)' rpm-build gcc-c++ patch && \
     dnf -y --setopt=install_weak_deps=False builddep /tmp/kwin.src.rpm && dnf clean all
-COPY build/kwin-capture-rpm.sh build/kwin-v6.8.3-pointer-capture.patch /tmp/kwin-capture/
+COPY build/kwin-capture-rpm.sh build/kwin-v6.8.4-pointer-capture.patch /tmp/kwin-capture/
 ARG KWIN_BUILD_JOBS=4
 USER 1000:1000
 ENV HOME=/tmp
@@ -74,12 +75,12 @@ RUN --mount=from=kwin-capture,source=/tmp/kwin-rpms,target=/tmp/kwin-rpms \
       python3 python3-pip python3-pyside6 nodejs npm gcc gcc-c++ make cmake pkgconf-pkg-config gdb \
       wayland-devel wayland-protocols-devel plasma-wayland-protocols-devel && \
     dnf clean all && \
-    test "$(rpm -q --qf '%{VERSION}-%{RELEASE}\n' kwin kwin-common kwin-libs | sort -u)" = 6.8.3-1.fc45.wolf1 && \
+    test "$(rpm -q --qf '%{VERSION}-%{RELEASE}\n' kwin kwin-common kwin-libs | sort -u)" = 6.8.4-3.fc45.wolf1 && \
     setcap -r /usr/bin/kwin_wayland && \
     test -z "$(getcap /usr/bin/kwin_wayland)" && \
     chmod 0755 /usr/bin/bwrap && \
     mkdir -p /usr/share/wolf-plasma && \
-    install -Dm0644 /tmp/kwin.src.rpm /usr/share/doc/wolf-plasma/kwin/kwin-6.8.3-1.fc45.src.rpm && \
+    install -Dm0644 /tmp/kwin.src.rpm /usr/share/doc/wolf-plasma/kwin/kwin-6.8.4-3.fc45.src.rpm && \
     install -m 0644 /tmp/kwin-capture/* /usr/share/doc/wolf-plasma/kwin/ && \
     cp /etc/os-release /usr/share/wolf-plasma/base-os-release && \
     rpm -qa | sort > /usr/share/wolf-plasma/packages.txt

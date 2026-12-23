@@ -6,9 +6,9 @@ root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 source_dir=$(realpath -- "${1:?usage: $0 KWIN_SOURCE BUILD_DIRECTORY}")
 mkdir -p -- "${2:?missing build directory}"
 build_dir=$(realpath -- "$2")
-patch="$root/build/kwin-v6.8.3-pointer-capture.patch"
+patch="$root/build/kwin-v6.8.4-pointer-capture.patch"
 
-test "$(git -C "$source_dir" rev-parse HEAD)" = 3e528155d822d41285a509d09751a88fa956267f
+test "$(git -C "$source_dir" rev-parse HEAD)" = 0fc378024a1bc85c6105a347cba626e2e9051bb6
 if [[ -z $(git -C "$source_dir" status --porcelain) ]]; then
     git -C "$source_dir" apply --check "$patch"
     git -C "$source_dir" apply "$patch"

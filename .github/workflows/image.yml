@@ -61,8 +61,9 @@ jobs:
             IMAGE_REVISION=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          # Refresh RPMs/EOL check even when the published base digest hasn't changed.
-          no-cache-filters: runtime
+          # Refresh build and runtime RPMs together: cached KWin may link an old
+          # Qt private ABI even when the published base digest is unchanged.
+          no-cache-filters: kwin-capture,runtime
       - name: Prepare ephemeral CI software-rendering device
         run: |
           set -euo pipefail

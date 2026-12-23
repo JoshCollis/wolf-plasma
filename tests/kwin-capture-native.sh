@@ -5,7 +5,7 @@ kwin=$(realpath -- "${1:?usage: $0 CANDIDATE_KWIN_WAYLAND [PARENT_KWIN_WAYLAND]}
 parent_kwin=$(realpath -- "${2:-$kwin}")
 test -x "$kwin" && test -x "$parent_kwin"
 if [[ ! -r /dev/udmabuf || ! -w /dev/udmabuf ]] && ! compgen -G '/dev/dri/renderD*' >/dev/null; then
-    echo "BLOCKED: KWin 6.8.3 needs a usable render node or read/write /dev/udmabuf." >&2
+    echo "BLOCKED: KWin 6.8.4 needs a usable render node or read/write /dev/udmabuf." >&2
     exit 77
 fi
 

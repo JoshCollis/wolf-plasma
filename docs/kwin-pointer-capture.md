@@ -1,10 +1,10 @@
-# Nested pointer capture candidate (KWin 6.8.3)
+# Nested pointer capture candidate (KWin 6.8.4)
 
-The candidate is `build/kwin-v6.8.3-pointer-capture.patch`, for KDE KWin
-`v6.8.3` (commit `3e528155d822d41285a509d09751a88fa956267f`). It is separate
+The candidate is `build/kwin-v6.8.4-pointer-capture.patch`, for KDE KWin
+`v6.8.4` (commit `0fc378024a1bc85c6105a347cba626e2e9051bb6`). It is separate
 from the host and the Wolf Steam image. The maintained Wolf Plasma Dockerfile
 rebuilds Fedora 45's pinned KWin source RPM and installs `kwin`, `kwin-common`
-and `kwin-libs` together as `6.8.3-1.fc45.wolf1`. Its native image checks include
+and `kwin-libs` together as `6.8.4-3.fc45.wolf1`. Its native image checks include
 the synthetic test below.
 
 The change lives in the image build, so it survives restarts, recreated
@@ -13,7 +13,10 @@ Wolf Plasma image is adopted. Refresh Wolf Plasma by rebuilding and adopting
 that image, rather than upgrading KWin inside a running container. On a
 KWin/Fedora rebase, update the source RPM and checksum, reapply the patch and
 rerun image and native checks. An incompatible package transaction or a
-different installed KWin release fails the build.
+different installed KWin release fails the build. CI refreshes both the KWin build
+dependencies and runtime RPMs to avoid reusing a KWin binary linked against
+an older Qt private ABI. The previous native-fixture observations below
+refer to 6.8.3; they are not validation of the 6.8.4 rebase.
 
 ## What it does
 
@@ -62,7 +65,7 @@ of this checkout:
 ```bash
 docker build --target dependencies -f build/kwin-capture.Dockerfile \
   -t wolf-plasma-kwin-capture:deps .
-git clone --depth 1 --branch v6.8.3 https://github.com/KDE/kwin.git ../kwin-src
+git clone --depth 1 --branch v6.8.4 https://github.com/KDE/kwin.git ../kwin-src
 mkdir -p ../kwin-build
 docker run --rm --user "$(id -u):$(id -g)" --cap-drop=ALL \
   --entrypoint /usr/bin/bash \
