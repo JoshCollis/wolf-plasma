@@ -5,9 +5,9 @@ test -x /entrypoint.sh
 test ! -e /usr/local/libexec/wolf-plasma/Xwayland
 test ! -e /usr/share/doc/wolf-plasma/xwayland
 test -z "$(getcap /usr/bin/kwin_wayland)"
-test "$(rpm -q --qf '%{VERSION}-%{RELEASE}\n' kwin kwin-common kwin-libs | sort -u)" = 6.8.3-1.fc45.wolf1
-test -r /usr/share/doc/wolf-plasma/kwin/kwin-6.8.3-1.fc45.src.rpm
-test -r /usr/share/doc/wolf-plasma/kwin/kwin-v6.8.3-pointer-capture.patch
+test "$(rpm -q --qf '%{VERSION}-%{RELEASE}\n' kwin kwin-common kwin-libs | sort -u)" = 6.8.4-3.fc45.wolf1
+test -r /usr/share/doc/wolf-plasma/kwin/kwin-6.8.4-3.fc45.src.rpm
+test -r /usr/share/doc/wolf-plasma/kwin/kwin-v6.8.4-pointer-capture.patch
 test "$(command -v kwin_wayland_wrapper)" = /usr/local/bin/kwin_wayland_wrapper
 test "$(command -v kwin_wayland)" = /usr/local/bin/kwin_wayland
 test ! -e /etc/dnf/versionlock.toml

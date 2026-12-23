@@ -35,7 +35,7 @@ KDE, GTK, Papirus, Kvantum, Flatpak and other Fedora packages retain their own
 licences under `/usr/share/licenses` and `/usr/share/doc`. The package list is
 `/usr/share/wolf-plasma/packages.txt`.
 
-The image rebuilds Fedora 45's KWin 6.8.3 RPM set with a nested pointer capture
+The image rebuilds Fedora 45's KWin 6.8.4 RPM set with a nested pointer capture
 patch. The pinned Fedora source RPM, local patch and RPM build script are
 available at `/usr/share/doc/wolf-plasma/kwin/`.
 
